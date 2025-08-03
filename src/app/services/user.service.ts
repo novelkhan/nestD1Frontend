@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { Observable, throwError } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { User } from '../models/user';
-import { saveAs } from 'file-saver';
 
 @Injectable({
   providedIn: 'root',
@@ -13,36 +13,79 @@ export class UserService {
   constructor(private http: HttpClient) {}
 
   createUser(formData: FormData): Observable<User> {
-    return this.http.post<User>(this.apiUrl, formData);
-  }
-
-  getUsers(): Observable<User[]> {
-    return this.http.get<User[]>(this.apiUrl);
-  }
-
-  getUser(id: number): Observable<User> {
-    return this.http.get<User>(`${this.apiUrl}/${id}`);
+    return this.http.post<User>(this.apiUrl, formData).pipe(
+      catchError((error: HttpErrorResponse) => {
+        console.error('Create user error:', error);
+        return throwError(() => new Error(error.error.message || 'Failed to create user'));
+      }),
+    );
   }
 
   updateUser(id: number, formData: FormData): Observable<User> {
-    return this.http.put<User>(`${this.apiUrl}/${id}`, formData);
+    return this.http.put<User>(`${this.apiUrl}/${id}`, formData).pipe(
+      catchError((error: HttpErrorResponse) => {
+        console.error('Update user error:', error);
+        return throwError(() => new Error(error.error.message || 'Failed to update user'));
+      }),
+    );
+  }
+
+  getUser(id: number): Observable<User> {
+    return this.http.get<User>(`${this.apiUrl}/${id}`).pipe(
+      catchError((error: HttpErrorResponse) => {
+        console.error('Get user error:', error);
+        return throwError(() => new Error(error.error.message || 'Failed to get user'));
+      }),
+    );
+  }
+
+  getUsers(): Observable<User[]> {
+    return this.http.get<User[]>(this.apiUrl).pipe(
+      catchError((error: HttpErrorResponse) => {
+        console.error('Get users error:', error);
+        return throwError(() => new Error(error.error.message || 'Failed to get users'));
+      }),
+    );
   }
 
   deleteUser(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.apiUrl}/${id}`);
+    return this.http.delete<void>(`${this.apiUrl}/${id}`).pipe(
+      catchError((error: HttpErrorResponse) => {
+        console.error('Delete user error:', error);
+        return throwError(() => new Error(error.error.message || 'Failed to delete user'));
+      }),
+    );
   }
 
   deleteFile(userId: number, fileId: number): Observable<void> {
-    return this.http.delete<void>(`${this.apiUrl}/${userId}/files/${fileId}`);
+    return this.http.delete<void>(`${this.apiUrl}/${userId}/files/${fileId}`).pipe(
+      catchError((error: HttpErrorResponse) => {
+        console.error('Delete file error:', error);
+        return throwError(() => new Error(error.error.message || 'Failed to delete file'));
+      }),
+    );
   }
 
   downloadReport(userId: number): Observable<Blob> {
-    return this.http.get(`${this.apiUrl}/${userId}/report`, { responseType: 'blob' });
+    return this.http.get(`${this.apiUrl}/${userId}/report`, { responseType: 'blob' }).pipe(
+      catchError((error: HttpErrorResponse) => {
+        console.error('Download report error:', error);
+        return throwError(() => new Error(error.error.message || 'Failed to download report'));
+      }),
+    );
   }
 
-  saveReport(userId: number, filename: string): void {
-    this.downloadReport(userId).subscribe((blob) => {
-      saveAs(blob, filename);
+  saveReport(userId: number, fileName: string): void {
+    this.downloadReport(userId).subscribe({
+      next: (blob) => {
+        const link = document.createElement('a');
+        link.href = window.URL.createObjectURL(blob);
+        link.download = fileName;
+        link.click();
+      },
+      error: (error) => {
+        console.error('Save report error:', error);
+      },
     });
   }
 }

@@ -2,11 +2,11 @@ import { Component, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { UserService } from '../../services/user.service';
+import { User } from '../../models/user';
 import { HotToastService } from '@ngneat/hot-toast';
 import * as pdfMake from 'pdfmake/build/pdfmake';
 import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 
-// pdfMake এর vfs সেট করা
 (pdfMake as any).vfs = (pdfFonts as any).vfs;
 
 @Component({
@@ -56,8 +56,9 @@ export class UserFormComponent implements OnInit {
           })) || [];
           this.isLoading = false;
         },
-        error: () => {
-          this.toast.error('Failed to load user');
+        error: (error) => {
+          console.error('Error loading user:', error);
+          this.toast.error('Failed to load user: ' + error.message);
           this.isLoading = false;
         },
       });
@@ -68,6 +69,10 @@ export class UserFormComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     if (input.files && input.files[0]) {
       const file = input.files[0];
+      if (file.size > 5 * 1024 * 1024) {
+        this.toast.error('Profile picture size exceeds 5MB limit');
+        return;
+      }
       this.userForm.patchValue({ profilePicture: file });
       const reader = new FileReader();
       reader.onload = () => (this.profilePicturePreview = reader.result as string);
@@ -79,6 +84,12 @@ export class UserFormComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     if (input.files) {
       const files = Array.from(input.files);
+      for (const file of files) {
+        if (file.size > 5 * 1024 * 1024) {
+          this.toast.error(`File ${file.name} exceeds 5MB limit`);
+          return;
+        }
+      }
       this.userForm.patchValue({ files });
       this.filesPreview = [];
       files.forEach((file) => {
@@ -109,6 +120,7 @@ export class UserFormComponent implements OnInit {
     }
   }
 
+  // ... অন্যান্য কোড অপরিবর্তিত
   submit(): void {
     if (this.userForm.invalid) {
       this.toast.error('Please fill all required fields');
@@ -121,14 +133,26 @@ export class UserFormComponent implements OnInit {
       if (key === 'files') {
         const files = this.userForm.value[key] as File[] | null;
         if (files) {
-          files.forEach((file) => formData.append('files', file));
+          files.forEach((file) => {
+            formData.append('files', file); // 'files[]' এর পরিবর্তে 'files'
+          });
         }
       } else if (key === 'profilePicture' && this.userForm.value[key]) {
         formData.append(key, this.userForm.value[key]);
-      } else {
+      } else if (this.userForm.value[key]) {
         formData.append(key, this.userForm.value[key]);
       }
     });
+
+    // ডিবাগিং: FormData কনটেন্ট লগ করা
+    console.log('FormData Content:');
+    for (const [key, value] of (formData as any).entries()) {
+      if (key === 'files' || key === 'profilePicture') {
+        console.log(`${key}: File: ${value instanceof File ? value.name + ' (' + value.size + ' bytes)' : value}`);
+      } else {
+        console.log(`${key}: ${value}`);
+      }
+    }
 
     const request = this.userId
       ? this.userService.updateUser(this.userId, formData)
@@ -140,10 +164,12 @@ export class UserFormComponent implements OnInit {
         this.router.navigate(['/']);
         this.isLoading = false;
       },
-      error: () => {
-        this.toast.error('Operation failed');
+      error: (error) => {
+        console.error('Error creating/updating user:', error);
+        this.toast.error('Operation failed: ' + error.message);
         this.isLoading = false;
       },
     });
   }
+// ... অন্যান্য কোড অপরিবর্তিত
 }
