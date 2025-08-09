@@ -4,7 +4,7 @@ export interface UserFile {
   mimeType: string;
   size: number;
   extension: string;
-  path?: string;
-  data?: string;
+  path?: string;      // for local storage
+  data?: string;      // base64 string, for database storage
   storageType: 'database' | 'local';
 }

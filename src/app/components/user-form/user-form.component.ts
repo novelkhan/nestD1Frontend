@@ -7,6 +7,7 @@ import { HotToastService } from '@ngneat/hot-toast';
 import * as pdfMake from 'pdfmake/build/pdfmake';
 import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 
+// pdfMake vfs
 (pdfMake as any).vfs = (pdfFonts as any).vfs;
 
 @Component({
@@ -17,8 +18,13 @@ import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 export class UserFormComponent implements OnInit {
   userForm: FormGroup;
   userId?: number;
+  profilePictureFile?: File | null = null;
   profilePicturePreview: string | null = null;
-  filesPreview: { file: File | null; preview: string; info: string }[] = [];
+
+  // selected files to upload
+  selectedFiles: File[] = [];
+  filesPreview: { file: File; preview: string; info: string }[] = [];
+
   isLoading = false;
 
   constructor(
@@ -32,144 +38,142 @@ export class UserFormComponent implements OnInit {
       fullName: ['', Validators.required],
       email: ['', [Validators.required, Validators.email]],
       storageType: ['database', Validators.required],
-      profilePicture: [null],
-      files: [null],
     });
   }
 
   ngOnInit(): void {
-    this.userId = this.route.snapshot.params['id'];
+    this.userId = Number(this.route.snapshot.params['id']);
     if (this.userId) {
       this.isLoading = true;
       this.userService.getUser(this.userId).subscribe({
         next: (user) => {
-          this.userForm.patchValue(user);
+          this.userForm.patchValue({
+            fullName: user.fullName,
+            email: user.email,
+            storageType: user.storageType || 'database',
+          });
+
+          // profile picture preview
           if (user.profilePictureData) {
             this.profilePicturePreview = `data:${user.profilePictureType};base64,${user.profilePictureData}`;
           } else if (user.profilePicturePath) {
             this.profilePicturePreview = user.profilePicturePath;
           }
-          this.filesPreview = user.files?.map((file) => ({
-            file: null,
-            preview: file.data ? `data:${file.mimeType};base64,${file.data}` : file.path || 'Preview Not Available',
-            info: `Name: ${file.originalName}, Size: ${file.size} bytes, Type: ${file.mimeType}`,
-          })) || [];
+
+          // files preview from existing user
+          this.filesPreview = (user.files || []).map((f) => ({
+            file: null as any,
+            preview: f.data ? `data:${f.mimeType};base64,${f.data}` : f.path || 'Preview Not Available',
+            info: `Name: ${f.originalName}, Size: ${f.size} bytes, Type: ${f.mimeType}, Extension: ${f.extension}`,
+          })) as any;
+
           this.isLoading = false;
         },
-        error: (error) => {
-          console.error('Error loading user:', error);
-          this.toast.error('Failed to load user: ' + error.message);
+        error: (err) => {
+          this.toast.error('Failed to load user: ' + err.message);
           this.isLoading = false;
         },
       });
     }
   }
 
+  // profile picture selected
   onProfilePictureChange(event: Event): void {
     const input = event.target as HTMLInputElement;
-    if (input.files && input.files[0]) {
-      const file = input.files[0];
-      if (file.size > 5 * 1024 * 1024) {
-        this.toast.error('Profile picture size exceeds 5MB limit');
-        return;
+    if (!input.files || !input.files[0]) return;
+    const file = input.files[0];
+
+    if (file.size > 5 * 1024 * 1024) {
+      this.toast.error('Profile picture exceeds 5MB limit');
+      return;
+    }
+
+    this.profilePictureFile = file;
+    const reader = new FileReader();
+    reader.onload = () => (this.profilePicturePreview = reader.result as string);
+    reader.readAsDataURL(file);
+  }
+
+  // files selected (multiple)
+  onFilesChange(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input.files) return;
+
+    // reset selectedFiles and previews (replace)
+    this.selectedFiles = Array.from(input.files);
+    this.filesPreview = [];
+
+    for (const file of this.selectedFiles) {
+      if (file.size > 10 * 1024 * 1024) { // optional: 10MB per file limit
+        this.toast.error(`File ${file.name} exceeds 10MB limit`);
+        // remove this file from selected
+        this.selectedFiles = this.selectedFiles.filter((f) => f !== file);
+        continue;
       }
-      this.userForm.patchValue({ profilePicture: file });
+
       const reader = new FileReader();
-      reader.onload = () => (this.profilePicturePreview = reader.result as string);
+      reader.onload = () => {
+        const result = reader.result as string;
+        const preview =
+          file.type.includes('image') ? result :
+          file.type.includes('pdf') ? result :
+          'Preview Not Available';
+
+        this.filesPreview.push({
+          file,
+          preview,
+          info: `Name: ${file.name}, Size: ${file.size} bytes, Type: ${file.type}, Extension: ${file.name.split('.').pop()}`,
+        });
+      };
       reader.readAsDataURL(file);
     }
   }
 
-  onFilesChange(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    if (input.files) {
-      const files = Array.from(input.files);
-      for (const file of files) {
-        if (file.size > 5 * 1024 * 1024) {
-          this.toast.error(`File ${file.name} exceeds 5MB limit`);
-          return;
-        }
-      }
-      this.userForm.patchValue({ files });
-      this.filesPreview = [];
-      files.forEach((file) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const preview = file.type.includes('image')
-            ? reader.result
-            : file.type.includes('pdf')
-            ? reader.result
-            : 'Preview Not Available';
-          this.filesPreview.push({
-            file,
-            preview: preview as string,
-            info: `Name: ${file.name}, Size: ${file.size} bytes, Type: ${file.type}, Extension: ${file.name.split('.').pop()}`,
-          });
-        };
-        reader.readAsDataURL(file);
-      });
+  // remove a selected file before upload
+  removeSelectedFile(index: number): void {
+    if (index >= 0 && index < this.selectedFiles.length) {
+      this.selectedFiles.splice(index, 1);
+      this.filesPreview.splice(index, 1);
     }
   }
 
-  removeFile(index: number): void {
-    this.filesPreview.splice(index, 1);
-    const files = this.userForm.get('files')?.value;
-    if (files) {
-      const updatedFiles = Array.from(files).filter((_, i) => i !== index);
-      this.userForm.patchValue({ files: updatedFiles });
-    }
-  }
-
-  // ... অন্যান্য কোড অপরিবর্তিত
+  // submit create or update
   submit(): void {
     if (this.userForm.invalid) {
-      this.toast.error('Please fill all required fields');
+      this.toast.error('Please fill required fields');
       return;
     }
 
     this.isLoading = true;
     const formData = new FormData();
-    Object.keys(this.userForm.value).forEach((key) => {
-      if (key === 'files') {
-        const files = this.userForm.value[key] as File[] | null;
-        if (files) {
-          files.forEach((file) => {
-            formData.append('files', file); // 'files[]' এর পরিবর্তে 'files'
-          });
-        }
-      } else if (key === 'profilePicture' && this.userForm.value[key]) {
-        formData.append(key, this.userForm.value[key]);
-      } else if (this.userForm.value[key]) {
-        formData.append(key, this.userForm.value[key]);
-      }
-    });
+    formData.append('fullName', this.userForm.value.fullName);
+    formData.append('email', this.userForm.value.email);
+    formData.append('storageType', this.userForm.value.storageType);
 
-    // ডিবাগিং: FormData কনটেন্ট লগ করা
-    console.log('FormData Content:');
-    for (const [key, value] of (formData as any).entries()) {
-      if (key === 'files' || key === 'profilePicture') {
-        console.log(`${key}: File: ${value instanceof File ? value.name + ' (' + value.size + ' bytes)' : value}`);
-      } else {
-        console.log(`${key}: ${value}`);
-      }
+    // append profile picture (single)
+    if (this.profilePictureFile) {
+      formData.append('profilePicture', this.profilePictureFile);
     }
 
-    const request = this.userId
+    // append multiple files (each with same field name 'files')
+    for (const f of this.selectedFiles) {
+      formData.append('files', f);
+    }
+
+    const request$ = this.userId
       ? this.userService.updateUser(this.userId, formData)
       : this.userService.createUser(formData);
 
-    request.subscribe({
-      next: () => {
-        this.toast.success(this.userId ? 'User updated successfully' : 'User created successfully');
+    request$.subscribe({
+      next: (res) => {
+        this.toast.success(this.userId ? 'User updated' : 'User created');
         this.router.navigate(['/']);
         this.isLoading = false;
       },
-      error: (error) => {
-        console.error('Error creating/updating user:', error);
-        this.toast.error('Operation failed: ' + error.message);
+      error: (err) => {
+        this.toast.error('Operation failed: ' + err.message);
         this.isLoading = false;
       },
     });
   }
-// ... অন্যান্য কোড অপরিবর্তিত
 }

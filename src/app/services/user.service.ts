@@ -8,6 +8,7 @@ import { User } from '../models/user';
   providedIn: 'root',
 })
 export class UserService {
+  // আপনার NestJS API base URL
   private apiUrl = 'http://localhost:3000/users';
 
   constructor(private http: HttpClient) {}
@@ -16,7 +17,7 @@ export class UserService {
     return this.http.post<User>(this.apiUrl, formData).pipe(
       catchError((error: HttpErrorResponse) => {
         console.error('Create user error:', error);
-        return throwError(() => new Error(error.error.message || 'Failed to create user'));
+        return throwError(() => new Error(error.error?.message || 'Failed to create user'));
       }),
     );
   }
@@ -25,7 +26,7 @@ export class UserService {
     return this.http.put<User>(`${this.apiUrl}/${id}`, formData).pipe(
       catchError((error: HttpErrorResponse) => {
         console.error('Update user error:', error);
-        return throwError(() => new Error(error.error.message || 'Failed to update user'));
+        return throwError(() => new Error(error.error?.message || 'Failed to update user'));
       }),
     );
   }
@@ -34,7 +35,7 @@ export class UserService {
     return this.http.get<User>(`${this.apiUrl}/${id}`).pipe(
       catchError((error: HttpErrorResponse) => {
         console.error('Get user error:', error);
-        return throwError(() => new Error(error.error.message || 'Failed to get user'));
+        return throwError(() => new Error(error.error?.message || 'Failed to get user'));
       }),
     );
   }
@@ -43,7 +44,7 @@ export class UserService {
     return this.http.get<User[]>(this.apiUrl).pipe(
       catchError((error: HttpErrorResponse) => {
         console.error('Get users error:', error);
-        return throwError(() => new Error(error.error.message || 'Failed to get users'));
+        return throwError(() => new Error(error.error?.message || 'Failed to get users'));
       }),
     );
   }
@@ -52,7 +53,7 @@ export class UserService {
     return this.http.delete<void>(`${this.apiUrl}/${id}`).pipe(
       catchError((error: HttpErrorResponse) => {
         console.error('Delete user error:', error);
-        return throwError(() => new Error(error.error.message || 'Failed to delete user'));
+        return throwError(() => new Error(error.error?.message || 'Failed to delete user'));
       }),
     );
   }
@@ -61,7 +62,7 @@ export class UserService {
     return this.http.delete<void>(`${this.apiUrl}/${userId}/files/${fileId}`).pipe(
       catchError((error: HttpErrorResponse) => {
         console.error('Delete file error:', error);
-        return throwError(() => new Error(error.error.message || 'Failed to delete file'));
+        return throwError(() => new Error(error.error?.message || 'Failed to delete file'));
       }),
     );
   }
@@ -70,7 +71,7 @@ export class UserService {
     return this.http.get(`${this.apiUrl}/${userId}/report`, { responseType: 'blob' }).pipe(
       catchError((error: HttpErrorResponse) => {
         console.error('Download report error:', error);
-        return throwError(() => new Error(error.error.message || 'Failed to download report'));
+        return throwError(() => new Error(error.error?.message || 'Failed to download report'));
       }),
     );
   }
