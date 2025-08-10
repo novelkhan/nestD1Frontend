@@ -21,7 +21,7 @@ export class UserFormComponent implements OnInit {
   profilePictureFile?: File | null = null;
   profilePicturePreview: string | null = null;
 
-  // selected files to upload
+  // selected files to upload (only new ones)
   selectedFiles: File[] = [];
   filesPreview: { file: File | null; preview: string; info: string }[] = [];
 
@@ -60,9 +60,9 @@ export class UserFormComponent implements OnInit {
             this.profilePicturePreview = user.profilePicturePath;
           }
 
-          // files preview from existing user
+          // files preview from existing user (keep old previews)
           this.filesPreview = (user.files || []).map((f) => ({
-            file: null,
+            file: null, // old files, no file object for upload
             preview: f.data ? `data:${f.mimeType};base64,${f.data}` : f.path || 'Preview Not Available',
             info: `Name: ${f.originalName}, Size: ${f.size} bytes, Type: ${f.mimeType}, Extension: ${f.extension}`,
           }));
@@ -101,26 +101,27 @@ export class UserFormComponent implements OnInit {
 
     const newlySelected = Array.from(input.files);
 
-    // merge old + new
+    // check size
+    for (const file of newlySelected) {
+      if (file.size > 10 * 1024 * 1024) {
+        this.toast.error(`File ${file.name} exceeds 10MB limit`);
+        return;
+      }
+    }
+
+    // merge old + new selected files
     this.selectedFiles = [...this.selectedFiles, ...newlySelected];
 
     // remove duplicates
     this.selectedFiles = this.selectedFiles.filter(
-      (file, index, self) =>
-        index === self.findIndex(f => f.name === file.name && f.size === file.size)
+      (file, i, self) =>
+        i === self.findIndex(
+          (f) => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified
+        )
     );
 
-    // refresh preview
-    this.filesPreview = [];
-
-    for (const file of this.selectedFiles) {
-      if (file.size > 10 * 1024 * 1024) { // optional: 10MB per file limit
-        this.toast.error(`File ${file.name} exceeds 10MB limit`);
-        // remove this file from selected
-        this.selectedFiles = this.selectedFiles.filter((f) => f !== file);
-        continue;
-      }
-
+    // add new previews to the beginning of existing previews (keep old previews)
+    newlySelected.forEach((file) => {
       const reader = new FileReader();
       reader.onload = () => {
         const result = reader.result as string;
@@ -129,14 +130,15 @@ export class UserFormComponent implements OnInit {
           file.type.includes('pdf') ? result :
           'Preview Not Available';
 
-        this.filesPreview.push({
+        // নতুন ফাইলের প্রিভিউ অ্যারের শুরুতে যোগ করা
+        this.filesPreview.unshift({
           file,
           preview,
           info: `Name: ${file.name}, Size: ${file.size} bytes, Type: ${file.type}, Extension: ${file.name.split('.').pop()}`,
         });
       };
       reader.readAsDataURL(file);
-    }
+    });
 
     // reset file input so same file can be selected again if needed
     input.value = '';
@@ -144,8 +146,11 @@ export class UserFormComponent implements OnInit {
 
   // remove a selected file before upload
   removeSelectedFile(index: number): void {
-    if (index >= 0 && index < this.selectedFiles.length) {
-      this.selectedFiles.splice(index, 1);
+    if (index >= 0 && index < this.filesPreview.length) {
+      const item = this.filesPreview[index];
+      if (item.file) {
+        this.selectedFiles = this.selectedFiles.filter((f) => f !== item.file);
+      }
       this.filesPreview.splice(index, 1);
     }
   }
@@ -153,7 +158,17 @@ export class UserFormComponent implements OnInit {
   // submit create or update
   submit(): void {
     if (this.userForm.invalid) {
-      this.toast.error('Please fill required fields');
+      const errors: string[] = [];
+      if (this.userForm.get('fullName')?.errors?.['required']) {
+        errors.push('Full name is required');
+      }
+      if (this.userForm.get('email')?.errors?.['required']) {
+        errors.push('Email is required');
+      }
+      if (this.userForm.get('email')?.errors?.['email']) {
+        errors.push('Invalid email format');
+      }
+      this.toast.error(errors.join(', ') || 'Please fill required fields');
       return;
     }
 
@@ -168,7 +183,7 @@ export class UserFormComponent implements OnInit {
       formData.append('profilePicture', this.profilePictureFile);
     }
 
-    // append multiple files
+    // append multiple files (only new selected files)
     for (const f of this.selectedFiles) {
       formData.append('files', f);
     }
