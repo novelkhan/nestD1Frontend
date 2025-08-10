@@ -23,7 +23,7 @@ export class UserFormComponent implements OnInit {
 
   // selected files to upload
   selectedFiles: File[] = [];
-  filesPreview: { file: File; preview: string; info: string }[] = [];
+  filesPreview: { file: File | null; preview: string; info: string }[] = [];
 
   isLoading = false;
 
@@ -62,10 +62,10 @@ export class UserFormComponent implements OnInit {
 
           // files preview from existing user
           this.filesPreview = (user.files || []).map((f) => ({
-            file: null as any,
+            file: null,
             preview: f.data ? `data:${f.mimeType};base64,${f.data}` : f.path || 'Preview Not Available',
             info: `Name: ${f.originalName}, Size: ${f.size} bytes, Type: ${f.mimeType}, Extension: ${f.extension}`,
-          })) as any;
+          }));
 
           this.isLoading = false;
         },
@@ -94,13 +94,23 @@ export class UserFormComponent implements OnInit {
     reader.readAsDataURL(file);
   }
 
-  // files selected (multiple)
+  // files selected (multiple, keep old ones)
   onFilesChange(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (!input.files) return;
 
-    // reset selectedFiles and previews (replace)
-    this.selectedFiles = Array.from(input.files);
+    const newlySelected = Array.from(input.files);
+
+    // merge old + new
+    this.selectedFiles = [...this.selectedFiles, ...newlySelected];
+
+    // remove duplicates
+    this.selectedFiles = this.selectedFiles.filter(
+      (file, index, self) =>
+        index === self.findIndex(f => f.name === file.name && f.size === file.size)
+    );
+
+    // refresh preview
     this.filesPreview = [];
 
     for (const file of this.selectedFiles) {
@@ -127,6 +137,9 @@ export class UserFormComponent implements OnInit {
       };
       reader.readAsDataURL(file);
     }
+
+    // reset file input so same file can be selected again if needed
+    input.value = '';
   }
 
   // remove a selected file before upload
@@ -155,7 +168,7 @@ export class UserFormComponent implements OnInit {
       formData.append('profilePicture', this.profilePictureFile);
     }
 
-    // append multiple files (each with same field name 'files')
+    // append multiple files
     for (const f of this.selectedFiles) {
       formData.append('files', f);
     }
@@ -165,7 +178,7 @@ export class UserFormComponent implements OnInit {
       : this.userService.createUser(formData);
 
     request$.subscribe({
-      next: (res) => {
+      next: () => {
         this.toast.success(this.userId ? 'User updated' : 'User created');
         this.router.navigate(['/']);
         this.isLoading = false;
