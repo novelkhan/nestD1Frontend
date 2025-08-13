@@ -10,6 +10,13 @@ import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 // pdfMake vfs
 (pdfMake as any).vfs = (pdfFonts as any).vfs;
 
+interface FilePreviewItem {
+  file: File | null;              // new selected file হলে File object, পুরনো হলে null
+  preview: string;                // dataURL বা public path বা 'Preview Not Available'
+  info: string;                   // human-readable info text
+  existingFileId?: number;        // পুরনো ফাইল হলে তার DB id
+}
+
 @Component({
   selector: 'app-user-form',
   templateUrl: './user-form.component.html',
@@ -18,12 +25,20 @@ import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 export class UserFormComponent implements OnInit {
   userForm: FormGroup;
   userId?: number;
+
+  // Profile Picture (single)
   profilePictureFile?: File | null = null;
   profilePicturePreview: string | null = null;
 
-  // selected files to upload (only new ones)
+  // Newly selected files (only new ones to upload)
   selectedFiles: File[] = [];
-  filesPreview: { file: File | null; preview: string; info: string }[] = [];
+
+  // Mixed previews: (1) existing files (file=null, existingFileId set)
+  //                 (2) new files (file=<File>, existingFileId undefined)
+  filesPreview: FilePreviewItem[] = [];
+
+  // Marked existing file IDs to remove on Update click
+  filesToRemove: number[] = [];
 
   isLoading = false;
 
@@ -60,13 +75,18 @@ export class UserFormComponent implements OnInit {
             this.profilePicturePreview = user.profilePicturePath;
           }
 
-          // files preview from existing user (keep old previews)
+          // existing files -> to previews (do NOT add to selectedFiles)
           this.filesPreview = (user.files || []).map((f) => ({
-            file: null, // old files, no file object for upload
-            preview: f.data ? `data:${f.mimeType};base64,${f.data}` : f.path || 'Preview Not Available',
+            file: null,
+            preview: f.data
+              ? `data:${f.mimeType};base64,${f.data}`
+              : f.path || 'Preview Not Available',
             info: `Name: ${f.originalName}, Size: ${f.size} bytes, Type: ${f.mimeType}, Extension: ${f.extension}`,
+            existingFileId: f.id,
           }));
 
+          // reset marks
+          this.filesToRemove = [];
           this.isLoading = false;
         },
         error: (err) => {
@@ -94,14 +114,14 @@ export class UserFormComponent implements OnInit {
     reader.readAsDataURL(file);
   }
 
-  // files selected (multiple, keep old ones)
+  // multiple files selected
   onFilesChange(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (!input.files) return;
 
     const newlySelected = Array.from(input.files);
 
-    // check size
+    // size check
     for (const file of newlySelected) {
       if (file.size > 10 * 1024 * 1024) {
         this.toast.error(`File ${file.name} exceeds 10MB limit`);
@@ -109,28 +129,31 @@ export class UserFormComponent implements OnInit {
       }
     }
 
-    // merge old + new selected files
+    // merge + dedupe
     this.selectedFiles = [...this.selectedFiles, ...newlySelected];
-
-    // remove duplicates
     this.selectedFiles = this.selectedFiles.filter(
       (file, i, self) =>
-        i === self.findIndex(
-          (f) => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified
-        )
+        i ===
+        self.findIndex(
+          (f) =>
+            f.name === file.name &&
+            f.size === file.size &&
+            f.lastModified === file.lastModified,
+        ),
     );
 
-    // add new previews to the beginning of existing previews (keep old previews)
+    // previews for new files (unshift to show first)
     newlySelected.forEach((file) => {
       const reader = new FileReader();
       reader.onload = () => {
         const result = reader.result as string;
         const preview =
-          file.type.includes('image') ? result :
-          file.type.includes('pdf') ? result :
-          'Preview Not Available';
+          file.type.includes('image')
+            ? result
+            : file.type.includes('pdf')
+            ? result
+            : 'Preview Not Available';
 
-        // নতুন ফাইলের প্রিভিউ অ্যারের শুরুতে যোগ করা
         this.filesPreview.unshift({
           file,
           preview,
@@ -138,20 +161,34 @@ export class UserFormComponent implements OnInit {
         });
       };
       reader.readAsDataURL(file);
+      // clear the input so user can re-select same file later
+      input.value = '';
     });
-
-    // reset file input so same file can be selected again if needed
-    input.value = '';
   }
 
-  // remove a selected file before upload
+  // remove a preview item before submit
+  // - if existing file => just remove from preview and mark its id in filesToRemove
+  // - if new file => remove from selectedFiles as well
   removeSelectedFile(index: number): void {
-    if (index >= 0 && index < this.filesPreview.length) {
-      const item = this.filesPreview[index];
-      if (item.file) {
-        this.selectedFiles = this.selectedFiles.filter((f) => f !== item.file);
+    if (index < 0 || index >= this.filesPreview.length) return;
+
+    const item = this.filesPreview[index];
+
+    // existing file
+    if (!item.file && item.existingFileId) {
+      if (!this.filesToRemove.includes(item.existingFileId)) {
+        this.filesToRemove.push(item.existingFileId);
       }
+      // only remove from preview
       this.filesPreview.splice(index, 1);
+      return;
+    }
+
+    // newly selected file
+    if (item.file) {
+      this.selectedFiles = this.selectedFiles.filter((f) => f !== item.file);
+      this.filesPreview.splice(index, 1);
+      return;
     }
   }
 
@@ -178,12 +215,15 @@ export class UserFormComponent implements OnInit {
     formData.append('email', this.userForm.value.email);
     formData.append('storageType', this.userForm.value.storageType);
 
-    // append profile picture (single)
+    // send filesToRemove as JSON string (backend will parse via DTO Transform)
+    formData.append('filesToRemove', JSON.stringify(this.filesToRemove || []));
+
+    // profile picture (single)
     if (this.profilePictureFile) {
       formData.append('profilePicture', this.profilePictureFile);
     }
 
-    // append multiple files (only new selected files)
+    // new files
     for (const f of this.selectedFiles) {
       formData.append('files', f);
     }
@@ -195,8 +235,8 @@ export class UserFormComponent implements OnInit {
     request$.subscribe({
       next: () => {
         this.toast.success(this.userId ? 'User updated' : 'User created');
-        this.router.navigate(['/']);
         this.isLoading = false;
+        this.router.navigate(['/']);
       },
       error: (err) => {
         this.toast.error('Operation failed: ' + err.message);
