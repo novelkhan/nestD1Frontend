@@ -11,6 +11,7 @@
           <h5 class="card-title">{{ user.fullName }}</h5>
           <p class="card-text">Email: {{ user.email }}</p>
           <p class="card-text">Storage: {{ user.storageType }}</p>
+
           <div *ngIf="user.profilePictureData || user.profilePicturePath" class="mb-3">
             <img
               [src]="user.profilePictureData ? 'data:' + user.profilePictureType + ';base64,' + user.profilePictureData : user.profilePicturePath"
@@ -19,9 +20,10 @@
               style="max-height: 150px;"
             />
           </div>
+
           <div class="mb-3">
             <h6>Files:</h6>
-            <div *ngFor="let file of user.files" class="mb-2">
+            <div *ngFor="let file of user.files" class="mb-3">
               <div *ngIf="file.data && file.mimeType.includes('image')">
                 <img [src]="'data:' + file.mimeType + ';base64,' + file.data" alt="File" class="img-fluid rounded" style="max-height: 100px;" />
               </div>
@@ -34,10 +36,22 @@
               <div *ngIf="!file.data && !file.path" class="text-muted">
                 Preview Not Available (Extension: {{ file.extension }})
               </div>
-              <p>Name: {{ file.originalName }}, Size: {{ file.size }} bytes</p>
-              <button class="btn btn-danger btn-sm" (click)="deleteFile(user.id!, file.id!)">Delete</button>
+
+              <p class="mt-2">Name: {{ file.originalName }}, Size: {{ file.size }} bytes</p>
+
+              <!-- NEW: Download button beside Delete -->
+              <button class="btn btn-secondary btn-sm me-2"
+                      (click)="downloadFile(user.id!, file.id, file.originalName)">
+                Download
+              </button>
+
+              <button class="btn btn-danger btn-sm"
+                      (click)="deleteFile(user.id!, file.id!)">
+                Delete
+              </button>
             </div>
           </div>
+
           <button class="btn btn-primary me-2" [routerLink]="['/edit', user.id!]">Edit</button>
           <button class="btn btn-danger me-2" (click)="deleteUser(user.id!)">Delete</button>
           <button class="btn btn-info me-2" (click)="previewReport(user)" data-bs-toggle="modal" data-bs-target="#reportModal">Preview Report</button>

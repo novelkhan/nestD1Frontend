@@ -67,6 +67,33 @@ export class UserService {
     );
   }
 
+  // ====== NEW: download a single file ======
+  downloadUserFile(userId: number, fileId: number): Observable<Blob> {
+    return this.http
+      .get(`${this.apiUrl}/${userId}/files/${fileId}/download`, { responseType: 'blob' })
+      .pipe(
+        catchError((error: HttpErrorResponse) => {
+          console.error('Download user file error:', error);
+          return throwError(() => new Error(error.error?.message || 'Failed to download file'));
+        }),
+      );
+  }
+
+  saveUserFile(userId: number, fileId: number, fileName: string): void {
+    this.downloadUserFile(userId, fileId).subscribe({
+      next: (blob) => {
+        const link = document.createElement('a');
+        link.href = window.URL.createObjectURL(blob);
+        link.download = fileName;
+        link.click();
+      },
+      error: (error) => {
+        console.error('Save user file error:', error);
+      },
+    });
+  }
+  // =========================================
+
   downloadReport(userId: number): Observable<Blob> {
     return this.http.get(`${this.apiUrl}/${userId}/report`, { responseType: 'blob' }).pipe(
       catchError((error: HttpErrorResponse) => {

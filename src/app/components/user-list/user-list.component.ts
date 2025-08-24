@@ -70,6 +70,17 @@ export class UserListComponent implements OnInit {
     }
   }
 
+  // ====== NEW: Download a single file ======
+  downloadFile(userId: number, fileId?: number, fileName?: string): void {
+    if (!fileId) {
+      this.toast.error('File ID is not available');
+      return;
+    }
+    const safeName = fileName && fileName.trim().length ? fileName : 'download';
+    this.userService.saveUserFile(userId, fileId, safeName);
+  }
+  // =========================================
+
   previewReport(user: User): void {
     if (user.id !== undefined) {
       this.userService.downloadReport(user.id).subscribe((blob) => {
