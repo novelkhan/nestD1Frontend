@@ -15,6 +15,8 @@ interface FilePreviewItem {
   preview: string;                // dataURL বা public path বা 'Preview Not Available'
   info: string;                   // human-readable info text
   existingFileId?: number;        // পুরনো ফাইল হলে তার DB id
+  displayName: string;            // ডাউনলোডের সময় যে নামে সেভ হবে
+  mimeType?: string;              // mime type (optional)
 }
 
 @Component({
@@ -61,7 +63,7 @@ export class UserFormComponent implements OnInit {
     if (this.userId) {
       this.isLoading = true;
       this.userService.getUser(this.userId).subscribe({
-        next: (user) => {
+        next: (user: User) => {
           this.userForm.patchValue({
             fullName: user.fullName,
             email: user.email,
@@ -83,6 +85,8 @@ export class UserFormComponent implements OnInit {
               : f.path || 'Preview Not Available',
             info: `Name: ${f.originalName}, Size: ${f.size} bytes, Type: ${f.mimeType}, Extension: ${f.extension}`,
             existingFileId: f.id,
+            displayName: f.originalName,
+            mimeType: f.mimeType,
           }));
 
           // reset marks
@@ -158,6 +162,8 @@ export class UserFormComponent implements OnInit {
           file,
           preview,
           info: `Name: ${file.name}, Size: ${file.size} bytes, Type: ${file.type}, Extension: ${file.name.split('.').pop()}`,
+          displayName: file.name,
+          mimeType: file.type,
         });
       };
       reader.readAsDataURL(file);
@@ -191,6 +197,30 @@ export class UserFormComponent implements OnInit {
       return;
     }
   }
+
+  // ===== NEW: download (works for both existing & newly-selected files) =====
+  downloadPreview(item: FilePreviewItem): void {
+    // existing file -> hit backend
+    if (item.existingFileId && this.userId) {
+      const fileName = item.displayName?.trim().length ? item.displayName : 'download';
+      this.userService.saveUserFile(this.userId, item.existingFileId, fileName);
+      return;
+    }
+
+    // newly selected file -> download from the in-memory File object
+    if (item.file) {
+      const link = document.createElement('a');
+      const url = window.URL.createObjectURL(item.file);
+      link.href = url;
+      link.download = item.displayName || item.file.name || 'download';
+      link.click();
+      window.URL.revokeObjectURL(url);
+      return;
+    }
+
+    this.toast.error('File is not available to download');
+  }
+  // ========================================================================
 
   // submit create or update
   submit(): void {
