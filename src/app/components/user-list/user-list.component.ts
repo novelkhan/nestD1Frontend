@@ -2,12 +2,11 @@ import { Component, OnInit } from '@angular/core';
 import { UserService } from '../../services/user.service';
 import { User } from '../../models/user';
 import { HotToastService } from '@ngneat/hot-toast';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import * as pdfMake from 'pdfmake/build/pdfmake';
 import * as pdfFonts from 'pdfmake/build/vfs_fonts';
-
 // pdfMake এর vfs সেট করা
 (pdfMake as any).vfs = (pdfFonts as any).vfs;
-
 @Component({
   selector: 'app-user-list',
   templateUrl: './user-list.component.html',
@@ -16,14 +15,18 @@ import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 export class UserListComponent implements OnInit {
   users: User[] = [];
   isLoading = false;
-  reportPreview: string | null = null;
-
-  constructor(private userService: UserService, private toast: HotToastService) {}
-
+  showPreviewModal: boolean = false;
+  currentPreviewUrl: SafeResourceUrl | null = null;
+  clickedElementPosition: DOMRect | null = null;
+  isAnimating: boolean = false;
+  constructor(
+    private userService: UserService,
+    private toast: HotToastService,
+    private sanitizer: DomSanitizer
+  ) {}
   ngOnInit(): void {
     this.loadUsers();
   }
-
   loadUsers(): void {
     this.isLoading = true;
     this.userService.getUsers().subscribe({
@@ -37,7 +40,6 @@ export class UserListComponent implements OnInit {
       },
     });
   }
-
   deleteUser(id: number): void {
     if (confirm('Are you sure you want to delete this user?')) {
       this.isLoading = true;
@@ -53,7 +55,6 @@ export class UserListComponent implements OnInit {
       });
     }
   }
-
   deleteFile(userId: number, fileId: number): void {
     if (confirm('Are you sure you want to delete this file?')) {
       this.isLoading = true;
@@ -69,7 +70,6 @@ export class UserListComponent implements OnInit {
       });
     }
   }
-
   // ====== NEW: Download a single file ======
   downloadFile(userId: number, fileId?: number, fileName?: string): void {
     if (!fileId) {
@@ -80,21 +80,37 @@ export class UserListComponent implements OnInit {
     this.userService.saveUserFile(userId, fileId, safeName);
   }
   // =========================================
-
-  previewReport(user: User): void {
+  openPreview(event: MouseEvent, user: User): void {
     if (user.id !== undefined) {
-      this.userService.downloadReport(user.id).subscribe((blob) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          this.reportPreview = reader.result as string;
-        };
-        reader.readAsDataURL(blob);
+      const clickedElement = event.currentTarget as HTMLElement;
+      this.clickedElementPosition = clickedElement.getBoundingClientRect();
+      this.userService.downloadReport(user.id).subscribe({
+        next: (blob) => {
+          const url = window.URL.createObjectURL(blob);
+          this.currentPreviewUrl = this.sanitizer.bypassSecurityTrustResourceUrl(url + '#zoom=100');
+          this.isAnimating = true;
+          this.showPreviewModal = true;
+          setTimeout(() => {
+            this.isAnimating = false;
+          }, 800);
+        },
+        error: () => {
+          this.toast.error('Failed to load report preview');
+        },
       });
     } else {
       this.toast.error('User ID is not available');
     }
   }
-
+  closePreview(): void {
+    this.isAnimating = true;
+    setTimeout(() => {
+      this.showPreviewModal = false;
+      this.currentPreviewUrl = null;
+      this.clickedElementPosition = null;
+      this.isAnimating = false;
+    }, 800); // অ্যানিমেশন শেষ হওয়া পর্যন্ত অপেক্ষা
+  }
   downloadReport(user: User): void {
     if (user.id !== undefined) {
       this.userService.saveReport(user.id, `report-${user.fullName}.pdf`);
