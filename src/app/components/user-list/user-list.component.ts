@@ -2,11 +2,12 @@ import { Component, OnInit } from '@angular/core';
 import { UserService } from '../../services/user.service';
 import { User } from '../../models/user';
 import { HotToastService } from '@ngneat/hot-toast';
-import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { DomSanitizer, SafeResourceUrl, SafeUrl } from '@angular/platform-browser';
 import * as pdfMake from 'pdfmake/build/pdfmake';
 import * as pdfFonts from 'pdfmake/build/vfs_fonts';
 // pdfMake এর vfs সেট করা
 (pdfMake as any).vfs = (pdfFonts as any).vfs;
+
 @Component({
   selector: 'app-user-list',
   templateUrl: './user-list.component.html',
@@ -19,14 +20,17 @@ export class UserListComponent implements OnInit {
   currentPreviewUrl: SafeResourceUrl | null = null;
   clickedElementPosition: DOMRect | null = null;
   isAnimating: boolean = false;
+
   constructor(
     private userService: UserService,
     private toast: HotToastService,
     private sanitizer: DomSanitizer
   ) {}
+
   ngOnInit(): void {
     this.loadUsers();
   }
+
   loadUsers(): void {
     this.isLoading = true;
     this.userService.getUsers().subscribe({
@@ -40,6 +44,7 @@ export class UserListComponent implements OnInit {
       },
     });
   }
+
   deleteUser(id: number): void {
     if (confirm('Are you sure you want to delete this user?')) {
       this.isLoading = true;
@@ -55,6 +60,7 @@ export class UserListComponent implements OnInit {
       });
     }
   }
+
   deleteFile(userId: number, fileId: number): void {
     if (confirm('Are you sure you want to delete this file?')) {
       this.isLoading = true;
@@ -70,6 +76,7 @@ export class UserListComponent implements OnInit {
       });
     }
   }
+
   // ====== NEW: Download a single file ======
   downloadFile(userId: number, fileId?: number, fileName?: string): void {
     if (!fileId) {
@@ -80,6 +87,7 @@ export class UserListComponent implements OnInit {
     this.userService.saveUserFile(userId, fileId, safeName);
   }
   // =========================================
+
   openPreview(event: MouseEvent, user: User): void {
     if (user.id !== undefined) {
       const clickedElement = event.currentTarget as HTMLElement;
@@ -102,6 +110,7 @@ export class UserListComponent implements OnInit {
       this.toast.error('User ID is not available');
     }
   }
+
   closePreview(): void {
     this.isAnimating = true;
     setTimeout(() => {
@@ -111,6 +120,7 @@ export class UserListComponent implements OnInit {
       this.isAnimating = false;
     }, 800); // অ্যানিমেশন শেষ হওয়া পর্যন্ত অপেক্ষা
   }
+
   downloadReport(user: User): void {
     if (user.id !== undefined) {
       this.userService.saveReport(user.id, `report-${user.fullName}.pdf`);
@@ -119,4 +129,23 @@ export class UserListComponent implements OnInit {
       this.toast.error('User ID is not available');
     }
   }
+
+  // ---------- ✅ NEW: Safe URL helpers (fix NG0904) ----------
+  // Images/data URLs -> SafeUrl
+  toSafeImgSrc(file: any): SafeUrl {
+    const url = `data:${file?.mimeType};base64,${file?.data}`;
+    return this.sanitizer.bypassSecurityTrustUrl(url);
+  }
+
+  // Iframe/PDF -> SafeResourceUrl
+  toSafeIframeSrc(file: any): SafeResourceUrl {
+    const url = `data:${file?.mimeType};base64,${file?.data}`;
+    return this.sanitizer.bypassSecurityTrustResourceUrl(url);
+  }
+
+  // External/local path links -> SafeUrl
+  toSafeUrl(path: string): SafeUrl {
+    return this.sanitizer.bypassSecurityTrustUrl(path);
+  }
+  // -----------------------------------------------------------
 }

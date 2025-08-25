@@ -23,13 +23,16 @@
             <h6>Files:</h6>
             <div *ngFor="let file of user.files" class="mb-3">
               <div *ngIf="file.data && file.mimeType.includes('image')">
-                <img [src]="'data:' + file.mimeType + ';base64,' + file.data" alt="File" class="img-fluid rounded" style="max-height: 100px;" />
+                <!-- CHANGED: sanitize image data URL -->
+                <img [src]="toSafeImgSrc(file)" alt="File" class="img-fluid rounded" style="max-height: 100px;" />
               </div>
               <div *ngIf="file.data && file.mimeType.includes('pdf')">
-                <iframe [src]="'data:' + file.mimeType + ';base64,' + file.data" style="width: 100%; height: 100px;"></iframe>
+                <!-- CHANGED: sanitize PDF iframe src (fix NG0904) -->
+                <iframe [src]="toSafeIframeSrc(file)" style="width: 100%; height: 100px;"></iframe>
               </div>
               <div *ngIf="file.path && !file.data">
-                <a [href]="file.path" target="_blank">{{ file.originalName }}</a>
+                <!-- CHANGED: sanitize href as SafeUrl -->
+                <a [href]="toSafeUrl(file.path)" target="_blank">{{ file.originalName }}</a>
               </div>
               <div *ngIf="!file.data && !file.path" class="text-muted">
                 Preview Not Available (Extension: {{ file.extension }})
