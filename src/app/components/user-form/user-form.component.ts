@@ -1,24 +1,22 @@
+// user-form.component.ts
 import { Component, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { UserService } from '../../services/user.service';
 import { User } from '../../models/user';
-import { HotToastService } from '@ngneat/hot-toast';
+import { ToastrService } from 'ngx-toastr';
 import * as pdfMake from 'pdfmake/build/pdfmake';
 import * as pdfFonts from 'pdfmake/build/vfs_fonts';
-
 // pdfMake vfs
 (pdfMake as any).vfs = (pdfFonts as any).vfs;
-
 interface FilePreviewItem {
-  file: File | null;              // new selected file হলে File object, পুরনো হলে null
-  preview: string;                // dataURL বা public path বা 'Preview Not Available'
-  info: string;                   // human-readable info text
-  existingFileId?: number;        // পুরনো ফাইল হলে তার DB id
-  displayName: string;            // ডাউনলোডের সময় যে নামে সেভ হবে
-  mimeType?: string;              // mime type (optional)
+  file: File | null; // new selected file হলে File object, পুরনো হলে null
+  preview: string; // dataURL বা public path বা 'Preview Not Available'
+  info: string; // human-readable info text
+  existingFileId?: number; // পুরনো ফাইল হলে তার DB id
+  displayName: string; // ডাউনলোডের সময় যে নামে সেভ হবে
+  mimeType?: string; // mime type (optional)
 }
-
 @Component({
   selector: 'app-user-form',
   templateUrl: './user-form.component.html',
@@ -27,29 +25,23 @@ interface FilePreviewItem {
 export class UserFormComponent implements OnInit {
   userForm: FormGroup;
   userId?: number;
-
   // Profile Picture (single)
   profilePictureFile?: File | null = null;
   profilePicturePreview: string | null = null;
-
   // Newly selected files (only new ones to upload)
   selectedFiles: File[] = [];
-
   // Mixed previews: (1) existing files (file=null, existingFileId set)
-  //                 (2) new files (file=<File>, existingFileId undefined)
+  // (2) new files (file=<File>, existingFileId undefined)
   filesPreview: FilePreviewItem[] = [];
-
   // Marked existing file IDs to remove on Update click
   filesToRemove: number[] = [];
-
   isLoading = false;
-
   constructor(
     private fb: FormBuilder,
     private userService: UserService,
     private route: ActivatedRoute,
     private router: Router,
-    private toast: HotToastService,
+    private toastr: ToastrService,
   ) {
     this.userForm = this.fb.group({
       fullName: ['', Validators.required],
@@ -57,7 +49,6 @@ export class UserFormComponent implements OnInit {
       storageType: ['database', Validators.required],
     });
   }
-
   ngOnInit(): void {
     this.userId = Number(this.route.snapshot.params['id']);
     if (this.userId) {
@@ -69,14 +60,12 @@ export class UserFormComponent implements OnInit {
             email: user.email,
             storageType: user.storageType || 'database',
           });
-
           // profile picture preview
           if (user.profilePictureData) {
             this.profilePicturePreview = `data:${user.profilePictureType};base64,${user.profilePictureData}`;
           } else if (user.profilePicturePath) {
             this.profilePicturePreview = user.profilePicturePath;
           }
-
           // existing files -> to previews (do NOT add to selectedFiles)
           this.filesPreview = (user.files || []).map((f) => ({
             file: null,
@@ -88,51 +77,43 @@ export class UserFormComponent implements OnInit {
             displayName: f.originalName,
             mimeType: f.mimeType,
           }));
-
           // reset marks
           this.filesToRemove = [];
           this.isLoading = false;
         },
         error: (err) => {
-          this.toast.error('Failed to load user: ' + err.message);
+          this.toastr.error('Failed to load user: ' + err.message);
           this.isLoading = false;
         },
       });
     }
   }
-
   // profile picture selected
   onProfilePictureChange(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (!input.files || !input.files[0]) return;
     const file = input.files[0];
-
     if (file.size > 5 * 1024 * 1024) {
-      this.toast.error('Profile picture exceeds 5MB limit');
+      this.toastr.error('Profile picture exceeds 5MB limit');
       return;
     }
-
     this.profilePictureFile = file;
     const reader = new FileReader();
     reader.onload = () => (this.profilePicturePreview = reader.result as string);
     reader.readAsDataURL(file);
   }
-
   // multiple files selected
   onFilesChange(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (!input.files) return;
-
     const newlySelected = Array.from(input.files);
-
     // size check
     for (const file of newlySelected) {
       if (file.size > 10 * 1024 * 1024) {
-        this.toast.error(`File ${file.name} exceeds 10MB limit`);
+        this.toastr.error(`File ${file.name} exceeds 10MB limit`);
         return;
       }
     }
-
     // merge + dedupe
     this.selectedFiles = [...this.selectedFiles, ...newlySelected];
     this.selectedFiles = this.selectedFiles.filter(
@@ -145,7 +126,6 @@ export class UserFormComponent implements OnInit {
             f.lastModified === file.lastModified,
         ),
     );
-
     // previews for new files (unshift to show first)
     newlySelected.forEach((file) => {
       const reader = new FileReader();
@@ -157,7 +137,6 @@ export class UserFormComponent implements OnInit {
             : file.type.includes('pdf')
             ? result
             : 'Preview Not Available';
-
         this.filesPreview.unshift({
           file,
           preview,
@@ -171,15 +150,12 @@ export class UserFormComponent implements OnInit {
       input.value = '';
     });
   }
-
   // remove a preview item before submit
   // - if existing file => just remove from preview and mark its id in filesToRemove
   // - if new file => remove from selectedFiles as well
   removeSelectedFile(index: number): void {
     if (index < 0 || index >= this.filesPreview.length) return;
-
     const item = this.filesPreview[index];
-
     // existing file
     if (!item.file && item.existingFileId) {
       if (!this.filesToRemove.includes(item.existingFileId)) {
@@ -189,7 +165,6 @@ export class UserFormComponent implements OnInit {
       this.filesPreview.splice(index, 1);
       return;
     }
-
     // newly selected file
     if (item.file) {
       this.selectedFiles = this.selectedFiles.filter((f) => f !== item.file);
@@ -197,7 +172,6 @@ export class UserFormComponent implements OnInit {
       return;
     }
   }
-
   // ===== NEW: download (works for both existing & newly-selected files) =====
   downloadPreview(item: FilePreviewItem): void {
     // existing file -> hit backend
@@ -206,7 +180,6 @@ export class UserFormComponent implements OnInit {
       this.userService.saveUserFile(this.userId, item.existingFileId, fileName);
       return;
     }
-
     // newly selected file -> download from the in-memory File object
     if (item.file) {
       const link = document.createElement('a');
@@ -217,11 +190,9 @@ export class UserFormComponent implements OnInit {
       window.URL.revokeObjectURL(url);
       return;
     }
-
-    this.toast.error('File is not available to download');
+    this.toastr.error('File is not available to download');
   }
   // ========================================================================
-
   // submit create or update
   submit(): void {
     if (this.userForm.invalid) {
@@ -235,43 +206,37 @@ export class UserFormComponent implements OnInit {
       if (this.userForm.get('email')?.errors?.['email']) {
         errors.push('Invalid email format');
       }
-      this.toast.error(errors.join(', ') || 'Please fill required fields');
+      this.toastr.error(errors.join(', ') || 'Please fill required fields');
       return;
     }
-
     this.isLoading = true;
     const formData = new FormData();
     formData.append('fullName', this.userForm.value.fullName);
     formData.append('email', this.userForm.value.email);
     formData.append('storageType', this.userForm.value.storageType);
-
     // শুধুমাত্র ইউজার আপডেটের সময় filesToRemove পাঠানো হবে
     if (this.userId) {
       formData.append('filesToRemove', JSON.stringify(this.filesToRemove || []));
     }
-
     // profile picture (single)
     if (this.profilePictureFile) {
       formData.append('profilePicture', this.profilePictureFile);
     }
-
     // new files
     for (const f of this.selectedFiles) {
       formData.append('files', f);
     }
-
     const request$ = this.userId
       ? this.userService.updateUser(this.userId, formData)
       : this.userService.createUser(formData);
-
     request$.subscribe({
       next: () => {
-        this.toast.success(this.userId ? 'User updated' : 'User created');
+        this.toastr.success(this.userId ? 'User updated' : 'User created');
         this.isLoading = false;
         this.router.navigate(['/']);
       },
       error: (err) => {
-        this.toast.error('Operation failed: ' + err.message);
+        this.toastr.error('Operation failed: ' + err.message);
         this.isLoading = false;
       },
     });
