@@ -245,8 +245,10 @@ export class UserFormComponent implements OnInit {
     formData.append('email', this.userForm.value.email);
     formData.append('storageType', this.userForm.value.storageType);
 
-    // send filesToRemove as JSON string (backend will parse via DTO Transform)
-    formData.append('filesToRemove', JSON.stringify(this.filesToRemove || []));
+    // শুধুমাত্র ইউজার আপডেটের সময় filesToRemove পাঠানো হবে
+    if (this.userId) {
+      formData.append('filesToRemove', JSON.stringify(this.filesToRemove || []));
+    }
 
     // profile picture (single)
     if (this.profilePictureFile) {
